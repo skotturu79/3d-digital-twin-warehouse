@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Warehouse UI5 App - Direct View</title>
+	<style>
+		html, body, body > div, #content {
+			height: 100%;
+		}
+	</style>
+	<script
+		id="sap-ui-bootstrap"
+		src="/resources/sap-ui-core.js"
+		data-sap-ui-theme="sap_horizon"
+		data-sap-ui-compatVersion="edge"
+		data-sap-ui-async="true"
+		data-sap-ui-preload=""
+		data-sap-ui-libs="sap.m,sap.ui.layout">
+	</script>
+	<script src="/socket.io/socket.io.js"></script>
+	<script>
+		sap.ui.getCore().attachInit(function() {
+			sap.ui.require([
+				"sap/ui/core/mvc/XMLView",
+				"sap/ui/model/json/JSONModel",
+				"sap/m/MessageToast"
+			], function(XMLView, JSONModel, MessageToast) {
+				// Create model with initial data
+				var oModel = new JSONModel({
+					status: "Loading...",
+					socketConnected: false,
+					socketType: "Information",
+					serverPID: "unknown",
+					serverPort: "unknown",
+					serverUptime: "unknown",
+					forklifts: [],
+					bins: [],
+					binsFiltered: [],
+					binFilter: "",
+					selectedForkliftId: "",
+					selectedBinId: "",
+					sourceBinId: "",
+					destBinId: "",
+					sourceKind: "storage",
+					binClickMode: "source",
+					customTotalBins: "200",
+					followSelected: false,
+					showConveyors: false,
+					lastUpdate: "Not yet updated",
+					storageBins: [],
+					receivingBins: [],
+					productionBins: [],
+					doorBins: [],
+					stagingBins: [],
+					rackBins: []
+				});
+                // Default forklift normalization count
+                oModel.setProperty("/forkliftNormalizeCount", "5");
+
+				// Ensure full lists are available in bindings (default is 100)
+				oModel.setSizeLimit(5000);
+
+				// Socket connection for real-time updates
+				var socket = null;
+				// Apply filter to bins and keep filtered list in model
+				function applyBinFilter(filterStr) {
+					try {
+						var f = (filterStr != null ? String(filterStr) : String(oModel.getProperty("/binFilter")||""))
+							.trim().toLowerCase();
+						var source = oModel.getProperty("/bins") || [];
+						if (!f) {
+							oModel.setProperty("/binsFiltered", source);
+							return;
+						}
+						var filtered = source.filter(function(b){
+							return String(b.id||"").toLowerCase().includes(f)
+								|| String(b.status||"").toLowerCase().includes(f)
+								|| String(b.aisle||"").toLowerCase().includes(f);
+						});
+						oModel.setProperty("/binsFiltered", filtered);
+					} catch(e){}
+				}
+				
+				function initializeSocket() {
+					try {
+						socket = io({
+							path: '/socket.io',
+							transports: ['polling', 'websocket'],
+							upgrade: true,
+							rememberUpgrade: true,
+							forceNew: false,
+							reconnection: true,
+							reconnectionAttempts: Infinity,
+							reconnectionDelay: 1000,
+							reconnectionDelayMax: 8000,
+							timeout: 60000,
+							pingTimeout: 120000,
+							pingInterval: 25000,
+							withCredentials: true
+						});
+
+						socket.on('connect', function() {
+							console.log('UI5 Socket connected');
+							oModel.setProperty("/socketConnected", true);
+							oModel.setProperty("/status", "Connected (Real-time)");
+							oModel.setProperty("/socketType", "Success");
+						});
+
+						socket.on('disconnect', function(reason) {
+							console.log('UI5 Socket disconnected:', reason);
+							oModel.setProperty("/socketConnected", false);
+							oModel.setProperty("/status", "Disconnected - " + reason);
+							oModel.setProperty("/socketType", "Error");
+						});
+
+						socket.on('connect_error', function(err){
+							console.warn('UI5 Socket connect_error:', err && err.message);
+							oModel.setProperty("/socketType", "Warning");
+							oModel.setProperty("/status", "Socket error - retrying...");
+							try {
+								if (socket.io && socket.io.opts && socket.io.opts.transports.indexOf('polling') === -1) {
+									socket.io.opts.transports = ['polling', 'websocket'];
+								}
+							} catch(e){}
+						});
+
+						socket.io.on('reconnect_failed', function(){
+							console.warn('UI5 Socket reconnect_failed - using REST polling');
+							oModel.setProperty("/socketType", "Warning");
+							oModel.setProperty("/status", "Connection unstable - using REST updates");
+						});
+
+							socket.on('state', function(data) {
+							if (data && Array.isArray(data.forklifts)) {
+								oModel.setProperty("/forklifts", data.forklifts);
+							}
+							if (data && Array.isArray(data.bins)) {
+								oModel.setProperty("/bins", data.bins);
+								categorizeBins(data.bins);
+								applyBinFilter();
+							}
+							oModel.setProperty("/lastUpdate", new Date().toLocaleTimeString());
+						});
+
+							// Show trip assignment feedback
+							socket.on('tripAssigned', function(info){
+								try {
+									if (info && info.status === 'success') {
+										oModel.setProperty("/status", "Trip assigned: " + (info.forkliftId||'?') + " → " + (info.destBinId||info.doorId||info.destProductionId||'?'));
+									} else if (info && info.error) {
+										oModel.setProperty("/status", "Trip failed: " + info.error);
+									}
+								} catch(e){}
+							});
+
+						socket.on('serverInfo', function(info) {
+							if (info && typeof info === 'object') {
+								oModel.setProperty("/serverPID", String(info.pid || "unknown"));
+								oModel.setProperty("/serverPort", String(info.port || "unknown"));
+								if (typeof info.uptimeSeconds === 'number') {
+									var hours = Math.floor(info.uptimeSeconds / 3600);
+									var minutes = Math.floor((info.uptimeSeconds % 3600) / 60);
+									oModel.setProperty("/serverUptime", hours + "h " + minutes + "m");
+								}
+							}
+						});
+
+						socket.io.on('reconnect', function(attemptNumber) {
+							console.log('UI5 Socket reconnected after', attemptNumber, 'attempts');
+							oModel.setProperty("/socketConnected", true);
+							oModel.setProperty("/status", "Reconnected");
+							oModel.setProperty("/socketType", "Success");
+						});
+
+						socket.io.on('reconnect_attempt', function(attemptNumber) {
+							oModel.setProperty("/status", "Reconnecting... (attempt " + attemptNumber + ")");
+							oModel.setProperty("/socketType", "Warning");
+						});
+
+					} catch (error) {
+						console.error('Socket initialization failed:', error);
+						oModel.setProperty("/status", "Socket Error: " + error.message);
+					}
+				}
+				
+				// Health check with PID monitoring
+				function checkServerHealth() {
+					fetch('/api/health')
+						.then(function(response) { return response.json(); })
+						.then(function(data) {
+							oModel.setProperty("/serverPID", data.pid || "unknown");
+							oModel.setProperty("/serverPort", data.port || "unknown");
+							if (data.uptimeSeconds) {
+								var hours = Math.floor(data.uptimeSeconds / 3600);
+								var minutes = Math.floor((data.uptimeSeconds % 3600) / 60);
+								oModel.setProperty("/serverUptime", hours + "h " + minutes + "m");
+							}
+						})
+						.catch(function(error) {
+							console.error('Health check failed:', error);
+						});
+				}
+
+				// Periodic health checks
+				setInterval(checkServerHealth, 10000); // Check every 10 seconds
+
+				// Lightweight REST polling fallback when socket is not connected
+				setInterval(function(){
+					try {
+						if (socket && socket.connected) return;
+						fetch('/api/warehouse').then(function(r){ return r.ok ? r.json() : null; }).then(function(data){
+							if (!data) return;
+							if (Array.isArray(data.forklifts)) oModel.setProperty('/forklifts', data.forklifts);
+							if (Array.isArray(data.bins)) { oModel.setProperty('/bins', data.bins); categorizeBins(data.bins); applyBinFilter(); }
+							oModel.setProperty('/lastUpdate', new Date().toLocaleTimeString());
+						}).catch(function(){});
+					} catch(e){}
+				}, 900);
+
+				// Keep React and UI5 selection in sync by periodically POSTing changes
+				(function setupSelectionSync(){
+					var last = { f: null, s: null, d: null };
+					setInterval(function(){
+						try {
+							var f = oModel.getProperty('/selectedForkliftId') || '';
+							var s = oModel.getProperty('/sourceBinId') || '';
+							var d = oModel.getProperty('/destBinId') || '';
+							if (f && f !== last.f) { fetch('/api/ui/selection', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ selectedForkliftId: f }) }); last.f = f; }
+							if (s && s !== last.s) { fetch('/api/ui/selection', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ selectedSourceBinId: s }) }); last.s = s; }
+							if (d && d !== last.d) { fetch('/api/ui/selection', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ selectedDestBinId: d }) }); last.d = d; }
+						} catch(e){}
+					}, 600);
+				})();
+				
+				// Helper function to categorize bins
+				function categorizeBins(bins) {
+					if (!Array.isArray(bins)) return;
+					
+					var storage = bins.filter(function(b) { 
+						return !['door','receiving','production','prod-bin','staging'].includes(b.status); 
+					});
+					var racks = storage.filter(function(b) { 
+						return /^RACK\d+$/i.test(String(b.aisle || '')); 
+					});
+					var nonRackStorage = storage.filter(function(b) { 
+						return !/^RACK\d+$/i.test(String(b.aisle || '')); 
+					});
+					
+					oModel.setProperty("/storageBins", nonRackStorage);
+					oModel.setProperty("/rackBins", racks);
+					oModel.setProperty("/receivingBins", bins.filter(function(b) { return b.status === 'receiving'; }));
+					oModel.setProperty("/productionBins", bins.filter(function(b) { return b.status === 'prod-bin'; }));
+					oModel.setProperty("/doorBins", bins.filter(function(b) { return b.status === 'door'; }));
+					oModel.setProperty("/stagingBins", bins.filter(function(b) { return b.status === 'staging'; }));
+				}
+
+				// Control functions
+				window.ui5ForkliftControls = {
+					selectForklift: function(forkliftId) {
+						oModel.setProperty("/selectedForkliftId", forkliftId);
+						MessageToast.show("Selected forklift: " + forkliftId);
+					},
+					
+					selectBin: function(binId) {
+						oModel.setProperty("/selectedBinId", binId);
+						MessageToast.show("Selected bin: " + binId);
+					},
+
+					setSourceBin: function(binId) {
+						oModel.setProperty("/sourceBinId", binId);
+						MessageToast.show("Source bin: " + binId);
+					},
+
+					setDestBin: function(binId) {
+						oModel.setProperty("/destBinId", binId);
+						MessageToast.show("Destination bin: " + binId);
+					},
+
+					setSourceKind: function(kind) {
+						oModel.setProperty("/sourceKind", kind);
+						oModel.setProperty("/sourceBinId", ""); // Reset source bin when changing kind
+					},
+					
+					// Comprehensive trip assignment with flow detection
+					assignTrip: function() {
+							var forkliftId = oModel.getProperty("/selectedForkliftId");
+							var sourceBinId = oModel.getProperty("/sourceBinId");
+							var destBinId = oModel.getProperty("/destBinId");
+							var sourceKind = oModel.getProperty("/sourceKind");
+
+							if (!forkliftId || !sourceBinId || !destBinId) {
+								MessageToast.show("Please select forklift, source and destination");
+								oModel.setProperty("/status", "Trip failed: missing selection");
+								return;
+							}
+
+							var bins = oModel.getProperty("/bins") || [];
+							var destBin = bins.find(function(b) { return b.id === destBinId; });
+							if (!destBin) {
+								MessageToast.show("Destination bin not found");
+								oModel.setProperty("/status", "Trip failed: destination bin not found");
+								return;
+							}
+
+							var isDoorDest = destBin.status === 'door';
+							var isStorageDest = !['door','receiving','production','prod-bin','staging'].includes(destBin.status);
+							var isStagingDest = destBin.status === 'staging';
+							var isRackDest = /^RACK\d+$/i.test(String(destBin.aisle || ''));
+
+							var url = '/api/assignTrip';
+							var payload = { forkliftId: forkliftId, sourceBinId: sourceBinId, destBinId: destBinId };
+
+							if (sourceKind === 'receiving' && isStagingDest) {
+								url = '/api/flow/receiveToStaging';
+								payload = { forkliftId: forkliftId, receivingId: sourceBinId, destStagingBinId: destBinId };
+							} else if (sourceKind === 'receiving' && isDoorDest) {
+								url = '/api/flow/receiveToOutbound';
+								payload = { forkliftId: forkliftId, receivingId: sourceBinId, doorId: destBinId };
+							} else if (sourceKind === 'receiving' && isStorageDest) {
+								if (isRackDest) {
+									url = '/api/flow/receiveToRack';
+									payload = { forkliftId: forkliftId, receivingId: sourceBinId, destRackBinId: destBinId };
+								} else {
+									url = '/api/flow/receiveToStorage';
+									payload = { forkliftId: forkliftId, receivingId: sourceBinId, destBinId: destBinId };
+								}
+							} else if (sourceKind === 'production' && isDoorDest) {
+								url = '/api/flow/productionToOutbound';
+								payload = { forkliftId: forkliftId, doorId: destBinId };
+							} else if (sourceKind === 'door' && isDoorDest) {
+								url = '/api/flow/doorToDoor';
+								payload = { forkliftId: forkliftId, fromDoorId: sourceBinId, toDoorId: destBinId };
+							} else if (isDoorDest) {
+								url = '/api/flow/sourceToDoor';
+								payload = { forkliftId: forkliftId, sourceBinId: sourceBinId, doorId: destBinId };
+							}
+
+							MessageToast.show("Assigning trip: " + forkliftId + " from " + sourceBinId + " to " + destBinId);
+							oModel.setProperty("/status", "Assigning trip: " + forkliftId + " from " + sourceBinId + " to " + destBinId);
+
+							fetch(url, {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/json' },
+								body: JSON.stringify(payload)
+							})
+							.then(function(response) {
+								if (!response.ok) throw new Error('Network error: ' + response.status);
+								return response.json();
+							})
+							.then(function(data) {
+								if (data.status === 'success') {
+									MessageToast.show("Trip assigned successfully");
+									oModel.setProperty("/status", "Trip assigned: " + forkliftId + " → " + destBinId);
+								} else {
+									throw new Error(data.error || 'Assignment failed');
+								}
+							})
+							.catch(function(error) {
+								MessageToast.show("Error assigning trip: " + error.message);
+								oModel.setProperty("/status", "Trip failed: " + error.message);
+							});
+						},
+
+					// Quick flow functions
+					receiveToStorage: function() {
+							var forkliftId = oModel.getProperty("/selectedForkliftId");
+							var sourceBinId = oModel.getProperty("/sourceBinId");
+							var destBinId = oModel.getProperty("/destBinId");
+							if (!forkliftId) { MessageToast.show("Please select a forklift"); oModel.setProperty("/status", "Flow failed: missing forklift"); return; }
+							if (!sourceBinId) { MessageToast.show("Please select a receiving door as source"); oModel.setProperty("/status", "Flow failed: missing source (receiving)"); return; }
+							if (!destBinId) { MessageToast.show("Please select a storage bin as destination"); oModel.setProperty("/status", "Flow failed: missing destination (storage)"); return; }
+							MessageToast.show("Receiving → Storage: " + forkliftId);
+							oModel.setProperty("/status", "Receiving → Storage for " + forkliftId);
+							fetch('/api/flow/receiveToStorage', {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/json' },
+								body: JSON.stringify({ forkliftId: forkliftId, receivingId: sourceBinId, destBinId: destBinId })
+							})
+							.then(function(response) {
+								if (!response.ok) throw new Error('Network error: ' + response.status);
+								return response.json();
+							})
+							.then(function(data) {
+								if (data.status === 'success') {
+									MessageToast.show("Receiving to storage flow started for " + forkliftId);
+									oModel.setProperty("/status", "Receiving to storage flow started for " + forkliftId);
+								} else {
+									throw new Error(data.error || 'Flow failed');
+								}
+							})
+							.catch(function(error) {
+								MessageToast.show("Error: " + error.message);
+								oModel.setProperty("/status", "Flow failed: " + error.message);
+							});
+						},
+					
+					binToProduction: function() {
+							var forkliftId = oModel.getProperty("/selectedForkliftId");
+							var sourceBinId = oModel.getProperty("/sourceBinId");
+							if (!forkliftId) { MessageToast.show("Please select a forklift"); oModel.setProperty("/status", "Flow failed: missing forklift"); return; }
+							if (!sourceBinId) { MessageToast.show("Please select a source storage bin"); oModel.setProperty("/status", "Flow failed: missing source bin"); return; }
+							MessageToast.show("Storage → Production for " + forkliftId);
+							oModel.setProperty("/status", "Storage → Production for " + forkliftId);
+							fetch('/api/flow/binToProduction', {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/json' },
+								body: JSON.stringify({ forkliftId: forkliftId, sourceBinId: sourceBinId })
+							})
+							.then(function(response) {
+								if (!response.ok) throw new Error('Network error: ' + response.status);
+								return response.json();
+							})
+							.then(function(data) {
+								if (data.status === 'success') {
+									MessageToast.show("Bin to production flow started for " + forkliftId);
+									oModel.setProperty("/status", "Bin to production flow started for " + forkliftId);
+								} else {
+									throw new Error(data.error || 'Flow failed');
+								}
+							})
+							.catch(function(error) {
+								MessageToast.show("Error: " + error.message);
+								oModel.setProperty("/status", "Flow failed: " + error.message);
+							});
+						},
+					
+					binToOutbound: function() {
+							var forkliftId = oModel.getProperty("/selectedForkliftId");
+							var sourceBinId = oModel.getProperty("/sourceBinId");
+							var destBinId = oModel.getProperty("/destBinId");
+							if (!forkliftId) { MessageToast.show("Please select a forklift"); oModel.setProperty("/status", "Flow failed: missing forklift"); return; }
+							if (!sourceBinId) { MessageToast.show("Please select a source storage bin"); oModel.setProperty("/status", "Flow failed: missing source bin"); return; }
+							if (!destBinId) { MessageToast.show("Please select an outbound door as destination"); oModel.setProperty("/status", "Flow failed: missing destination door"); return; }
+							MessageToast.show("Storage → Outbound for " + forkliftId);
+							oModel.setProperty("/status", "Storage → Outbound for " + forkliftId);
+							fetch('/api/flow/binToOutbound', {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/json' },
+								body: JSON.stringify({ forkliftId: forkliftId, sourceBinId: sourceBinId, doorId: destBinId })
+							})
+							.then(function(response) {
+								if (!response.ok) throw new Error('Network error: ' + response.status);
+								return response.json();
+							})
+							.then(function(data) {
+								if (data.status === 'success') {
+									MessageToast.show("Bin to outbound flow started for " + forkliftId);
+									oModel.setProperty("/status", "Bin to outbound flow started for " + forkliftId);
+								} else {
+									throw new Error(data.error || 'Flow failed');
+								}
+							})
+							.catch(function(error) {
+								MessageToast.show("Error: " + error.message);
+								oModel.setProperty("/status", "Flow failed: " + error.message);
+							});
+						},
+
+					toProduction: function() {
+						var sourceBinId = oModel.getProperty("/sourceBinId");
+						var forkliftId = oModel.getProperty("/selectedForkliftId");
+						var sourceKind = oModel.getProperty("/sourceKind");
+						
+						if (!sourceBinId) {
+							MessageToast.show("Please select a source bin");
+							return;
+						}
+						if (!forkliftId) {
+							MessageToast.show("Please select a forklift");
+							return;
+						}
+
+						var endpoint = sourceKind === 'receiving' ? '/api/flow/receiveToProduction' : '/api/flow/sourceToProduction';
+						var body = sourceKind === 'receiving' 
+							? { forkliftId: forkliftId, receivingId: sourceBinId }
+							: { forkliftId: forkliftId, sourceBinId: sourceBinId };
+
+						fetch(endpoint, {
+							method: 'POST',
+							headers: { 'Content-Type': 'application/json' },
+							body: JSON.stringify(body)
+						})
+						.then(function(response) { return response.json(); })
+						.then(function(data) {
+							MessageToast.show("Trip to production started: " + forkliftId);
+						})
+						.catch(function(error) {
+							MessageToast.show("Trip failed: " + error.message);
+						});
+					},
+
+					onBinFilterLiveChange: function() {
+						var val = oModel.getProperty("/binFilter");
+						applyBinFilter(val);
+					},
+
+					productionToDoor: function() {
+						var destBinId = oModel.getProperty("/destBinId");
+						var forkliftId = oModel.getProperty("/selectedForkliftId");
+						
+						if (!destBinId) {
+							MessageToast.show("Please select destination door");
+							return;
+						}
+						if (!forkliftId) {
+							MessageToast.show("Please select a forklift");
+							return;
+						}
+
+						fetch('/api/flow/productionToOutbound', {
+							method: 'POST',
+							headers: { 'Content-Type': 'application/json' },
+							body: JSON.stringify({ forkliftId: forkliftId, doorId: destBinId })
+						})
+						.then(function(response) { return response.json(); })
+						.then(function(data) {
+							MessageToast.show("Production → " + destBinId + " started");
+						})
+						.catch(function(error) {
+							MessageToast.show("Trip failed: " + error.message);
+						});
+					},
+
+					sendToConveyor: function() {
+						var selectedBinId = oModel.getProperty("/selectedBinId");
+						if (!selectedBinId) {
+							MessageToast.show("Please select a staging bin");
+							return;
+						}
+						
+						fetch('/api/staging/sendToConveyor', {
+							method: 'POST',
+							headers: { 'Content-Type': 'application/json' },
+							body: JSON.stringify({ stagingBinId: selectedBinId })
+						})
+						.then(function(response) { return response.json(); })
+						.then(function(data) {
+							if (data.status === 'success') {
+								MessageToast.show("Staging " + selectedBinId + " → Infeed " + data.nodeId);
+							} else {
+								throw new Error(data.error || 'Send failed');
+							}
+						})
+						.catch(function(error) {
+							MessageToast.show("Staging send failed: " + error.message);
+						});
+					},
+
+					generateBins: function() {
+						var totalBins = parseInt(oModel.getProperty("/customTotalBins"), 10);
+						if (!Number.isFinite(totalBins) || totalBins < 50 || totalBins > 1000) {
+							MessageToast.show("Enter total bins between 50 and 1000");
+							return;
+						}
+
+						MessageToast.show("Generating " + totalBins + " bins...");
+						
+						fetch('/api/generate', {
+							method: 'POST',
+							headers: { 'Content-Type': 'application/json' },
+							body: JSON.stringify({ 
+								totalBins: totalBins, 
+								positionsPerSide: 5, 
+								forkliftCount: 5, 
+								allowedAll: true, 
+								minLevels: 1, 
+								maxLevels: 3, 
+								levelHeight: 3.5, 
+								occupancyRate: 0.3 
+							})
+						})
+						.then(function(response) { return response.json(); })
+						.then(function(data) {
+							MessageToast.show("Generated: " + data.bins + " bins, " + data.forklifts + " forklifts");
+							// Refresh data after generation
+							window.ui5ForkliftControls.refreshData();
+						})
+						.catch(function(error) {
+							MessageToast.show("Generation failed: " + error.message);
+						});
+					},
+
+					demoTrip: function() {
+						MessageToast.show("Starting demo trip...");
+						
+						// Auto-select components for demo
+						Promise.all([fetch('/api/bins'), fetch('/api/forklifts')])
+							.then(function(responses) {
+								return Promise.all([responses[0].json(), responses[1].json()]);
+							})
+							.then(function(data) {
+								var binsData = data[0];
+								var flData = data[1];
+								
+								var fk = flData.find(function(f) { return f.status !== 'moving'; }) || flData[0];
+								var src = binsData.find(function(b) { return !['door','receiving','production'].includes(b.status); });
+								var door = binsData.find(function(b) { return b.status === 'door'; });
+								
+								if (!fk || !src || !door) {
+									throw new Error("Missing forklift or bins for demo");
+								}
+								
+								oModel.setProperty("/selectedForkliftId", fk.id);
+								oModel.setProperty("/sourceBinId", src.id);
+								oModel.setProperty("/destBinId", door.id);
+								
+								var payload = { forkliftId: fk.id, sourceBinId: src.id, doorId: door.id };
+								return fetch('/api/flow/sourceToDoor', {
+									method: 'POST',
+									headers: { 'Content-Type': 'application/json' },
+									body: JSON.stringify(payload)
+								});
+							})
+							.then(function(response) { return response.json(); })
+							.then(function(data) {
+								if (data.status === 'success') {
+									MessageToast.show("Demo trip assigned successfully");
+								} else {
+									throw new Error(data.error || 'Demo failed');
+								}
+							})
+							.catch(function(error) {
+								MessageToast.show("Demo failed: " + error.message);
+							});
+					},
+					
+					cancelTrip: function() {
+						var forkliftId = oModel.getProperty("/selectedForkliftId");
+						if (!forkliftId) {
+							MessageToast.show("Please select a forklift");
+							return;
+						}
+						
+						fetch('/api/cancelTrip', {
+							method: 'POST',
+							headers: { 'Content-Type': 'application/json' },
+							body: JSON.stringify({ forkliftId: forkliftId })
+						})
+						.then(function(response) { return response.json(); })
+						.then(function(data) {
+							MessageToast.show("Trip cancelled for " + forkliftId);
+						})
+						.catch(function(error) {
+							MessageToast.show("Error: " + error.message);
+						});
+					},
+					
+					normalizeForklifts: function() {
+						var raw = String(oModel.getProperty('/forkliftNormalizeCount') || '').trim();
+						var n = parseInt(raw, 10);
+						if (!(n === 2 || n === 5)) {
+							MessageToast.show('Please choose 2 or 5 forklifts');
+							return;
+						}
+						fetch('/api/normalizeForklifts', {
+							method: 'POST',
+							headers: { 'Content-Type': 'application/json' },
+							body: JSON.stringify({ count: n })
+						})
+						.then(function(response) { return response.json(); })
+						.then(function(data) {
+							if (data && data.status === 'success') {
+								MessageToast.show('Forklifts normalized to ' + n);
+								// Refresh data to pull updated arrays
+								window.ui5ForkliftControls.refreshData();
+							} else {
+								throw new Error((data && data.error) || 'Normalize failed');
+							}
+						})
+						.catch(function(error) {
+							MessageToast.show('Error: ' + error.message);
+						});
+					},
+					
+					refreshData: function() {
+						// Enhanced refresh with connection retry
+						fetch('/api/warehouse')
+							.then(function(response) { return response.json(); })
+							.then(function(data) {
+								oModel.setProperty("/forklifts", data.forklifts || []);
+								oModel.setProperty("/bins", data.bins || []);
+								applyBinFilter("");
+								categorizeBins(data.bins || []);
+								oModel.setProperty("/lastUpdate", new Date().toLocaleTimeString());
+								MessageToast.show("Data refreshed");
+								
+								// Auto-select first forklift if none selected
+								if (data.forklifts && data.forklifts.length > 0 && !oModel.getProperty("/selectedForkliftId")) {
+									oModel.setProperty("/selectedForkliftId", data.forklifts[0].id);
+								}
+							})
+							.catch(function(error) {
+								MessageToast.show("Refresh failed: " + error.message);
+							});
+					},
+					
+					reconnectSocket: function() {
+						if (socket) {
+							socket.close();
+						}
+						initializeSocket();
+						MessageToast.show("Reconnecting socket...");
+					},
+
+					resync: function() {
+						// Full data resynchronization like in React app
+						oModel.setProperty("/status", "Re-syncing data...");
+						
+						Promise.all([fetch('/api/warehouse'), fetch('/api/health')])
+							.then(function(responses) {
+								return Promise.all([responses[0].json(), responses[1].json()]);
+							})
+							.then(function(data) {
+								var warehouseData = data[0];
+								var healthData = data[1];
+								
+								oModel.setProperty("/forklifts", warehouseData.forklifts || []);
+								oModel.setProperty("/bins", warehouseData.bins || []);
+								applyBinFilter("");
+								categorizeBins(warehouseData.bins || []);
+								
+								// Update server info
+								oModel.setProperty("/serverPID", String(healthData.pid || "unknown"));
+								oModel.setProperty("/serverPort", String(healthData.port || "unknown"));
+								if (typeof healthData.uptimeSeconds === 'number') {
+									var hours = Math.floor(healthData.uptimeSeconds / 3600);
+									var minutes = Math.floor((healthData.uptimeSeconds % 3600) / 60);
+									oModel.setProperty("/serverUptime", hours + "h " + minutes + "m");
+								}
+								
+								oModel.setProperty("/status", "Re-synced");
+								oModel.setProperty("/lastUpdate", new Date().toLocaleTimeString());
+								MessageToast.show("Data re-synchronized");
+							})
+							.catch(function(error) {
+								oModel.setProperty("/status", "Re-sync failed: " + error.message);
+								MessageToast.show("Re-sync failed: " + error.message);
+							});
+					}
+				};
+				
+				// Fetch real warehouse data and initialize socket
+				fetch('/api/warehouse')
+					.then(function(response) { return response.json(); })
+					.then(function(data) {
+						oModel.setProperty("/status", "Connected");
+						oModel.setProperty("/forklifts", data.forklifts || []);
+						oModel.setProperty("/bins", data.bins || []);
+						applyBinFilter("");
+						categorizeBins(data.bins || []);
+						oModel.setProperty("/lastUpdate", new Date().toLocaleTimeString());
+						
+						// Auto-select first forklift if available
+						if (data.forklifts && data.forklifts.length > 0) {
+							oModel.setProperty("/selectedForkliftId", data.forklifts[0].id);
+						}
+						
+						// Initialize socket after initial data load
+						initializeSocket();
+						checkServerHealth();
+					})
+					.catch(function(error) {
+						oModel.setProperty("/status", "Error: " + error.message);
+					});
+				
+				// Create view directly
+				XMLView.create({
+					definition: `<mvc:View
+						xmlns:mvc="sap.ui.core.mvc"
+						xmlns="sap.m"
+						xmlns:core="sap.ui.core"
+						xmlns:form="sap.ui.layout.form">
+						<App>
+							<Page title="Warehouse Digital Twin - Complete Control Interface">
+								<content>
+									<MessageStrip text="Status: {/status} | Socket: {/socketConnected} | Selected: {/selectedForkliftId}" 
+										type="{/socketType}" class="sapUiMediumMargin"/>
+									
+									<Panel headerText="Server Information" expandable="true" expanded="false" class="sapUiMediumMargin">
+										<content>
+											<VBox class="sapUiMediumMargin">
+												<Label text="Server PID: {/serverPID}"/>
+												<Label text="Server Port: {/serverPort}"/>
+												<Label text="Server Uptime: {/serverUptime}"/>
+												<Label text="Last Update: {/lastUpdate}"/>
+												<HBox class="sapUiTinyMarginTop">
+													<Button text="Reconnect" press="window.ui5ForkliftControls.reconnectSocket()" 
+														icon="sap-icon://refresh" class="sapUiTinyMarginEnd"/>
+													<Button text="Refresh" press="window.ui5ForkliftControls.refreshData()" 
+														icon="sap-icon://monitoring-tile"/>
+													<Button text="Re-sync" press="window.ui5ForkliftControls.resync()" 
+														icon="sap-icon://synchronize" class="sapUiTinyMarginStart"/>
+												</HBox>
+											</VBox>
+										</content>
+									</Panel>
+
+									<Panel headerText="Warehouse Generation" expandable="true" expanded="false" class="sapUiMediumMargin">
+										<content>
+											<VBox class="sapUiMediumMargin">
+												<HBox alignItems="Center" class="sapUiTinyMarginBottom">
+													<Label text="Total Bins:" class="sapUiTinyMarginEnd"/>
+													<Input value="{/customTotalBins}" width="100px" class="sapUiTinyMarginEnd"/>
+													<Button text="Generate" press="window.ui5ForkliftControls.generateBins()" 
+														type="Emphasized" icon="sap-icon://add"/>
+												</HBox>
+											</VBox>
+										</content>
+									</Panel>
+									
+
+								<Panel headerText="Trip Planner" expandable="true" expanded="true" class="sapUiMediumMargin">
+									<content>
+											<VBox class="sapUiMediumMargin">
+												<form:SimpleForm editable="true" layout="ResponsiveGridLayout">
+												<Label text="Filter bins"/>
+												<Input value="{/binFilter}" liveChange="window.ui5ForkliftControls.onBinFilterLiveChange()" width="300px" placeholder="Type to filter by id/status/aisle"/>
+												<Label text="Forklift"/>
+												<ComboBox selectedKey="{/selectedForkliftId}" width="300px" items="{path: '/forklifts'}">
+													<core:Item key="{id}" text="{id} - Status: {status} ({x}, {y})"/>
+												</ComboBox>
+												<Label text="Source Bin"/>
+												<ComboBox selectedKey="{/sourceBinId}" width="300px" items="{path: '/binsFiltered'}">
+													<core:Item key="{id}" text="{id} - {status} ({aisle})"/>
+												</ComboBox>
+												<Label text="Destination Bin"/>
+												<ComboBox selectedKey="{/destBinId}" width="300px" items="{path: '/binsFiltered'}">
+													<core:Item key="{id}" text="{id} - {status} ({aisle})"/>
+												</ComboBox>
+											</form:SimpleForm>
+											<Toolbar class="sapUiSmallMarginTop">
+												<ToolbarSpacer/>
+												<Button text="Assign Smart Trip" type="Emphasized" icon="sap-icon://journey-arrive" press="window.ui5ForkliftControls.assignTrip()" class="sapUiTinyMarginEnd"/>
+												<Button text="Demo Trip" icon="sap-icon://play" press="window.ui5ForkliftControls.demoTrip()" class="sapUiTinyMarginEnd"/>
+												<Button text="Cancel Trip" type="Reject" icon="sap-icon://stop" press="window.ui5ForkliftControls.cancelTrip()"/>
+											</Toolbar>
+										</VBox>
+									</content>
+								</Panel>
+									
+
+									
+									<Panel headerText="System Control Actions" class="sapUiMediumMargin">
+										<content>
+											<HBox class="sapUiMediumMargin" justifyContent="SpaceAround" alignItems="Center">
+												<HBox alignItems="Center" class="sapUiTinyMarginEnd">
+													<Label text="Forklifts:" class="sapUiTinyMarginEnd"/>
+													<Select selectedKey="{/forkliftNormalizeCount}" width="90px">
+														<core:Item key="2" text="2"/>
+														<core:Item key="5" text="5"/>
+													</Select>
+												</HBox>
+												<Button text="Normalize Forklifts" press="window.ui5ForkliftControls.normalizeForklifts()" 
+													icon="sap-icon://reset"/>
+												<Button text="Refresh Data" press="window.ui5ForkliftControls.refreshData()" 
+													icon="sap-icon://refresh"/>
+												<Button text="Open 3D Scene" press="window.open('/', '_blank')" 
+													type="Emphasized" icon="sap-icon://monitor-payments"/>
+											</HBox>
+										</content>
+									</Panel>
+
+									<Panel headerText="System Status" expandable="true" expanded="false" class="sapUiMediumMargin">
+										<content>
+											<VBox class="sapUiMediumMargin">
+												<Label text="Data: {/bins/length} Bins, {/forklifts/length} Forklifts"/>
+												<Label text="Socket Status: {/socketConnected}"/>
+												<Label text="Selected: FL={/selectedForkliftId}, Bin={/selectedBinId}"/>
+												<Label text="Trip: {/sourceBinId} to {/destBinId}"/>
+											</VBox>
+										</content>
+									</Panel>
+								</content>
+							</Page>
+						</App>
+					</mvc:View>`
+				}).then(function(oView) {
+					oView.setModel(oModel);
+					oView.placeAt("content");
+				});
+			});
+		});
+	</script>
+</head>
+<body class="sapUiBody sapUiSizeCompact" id="content">
+</body>
+</html>

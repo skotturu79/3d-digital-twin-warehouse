@@ -1,0 +1,10 @@
+param(
+  [string]$Server = "http://127.0.0.1:3001",
+  [string]$ForkliftId = "FL-001"
+)
+$ErrorActionPreference = 'Stop'
+$zones = Invoke-RestMethod "$Server/api/zones"
+$prod = $zones.production | Select-Object -First 1
+$outbound = $zones.outboundDoors | Select-Object -First 1
+$body = @{ forkliftId=$ForkliftId; productionId=$prod.id; doorId=$outbound.id } | ConvertTo-Json -Compress
+Invoke-RestMethod -Method Post -ContentType 'application/json' -Uri "$Server/api/flow/productionToOutbound" -Body $body

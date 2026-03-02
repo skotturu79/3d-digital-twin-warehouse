@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Warehouse UI5 App</title>
+	<style>
+		html, body, body > div, #content {
+			height: 100%;
+		}
+	</style>
+	<script
+		id="sap-ui-bootstrap"
+		src="/resources/sap-ui-core.js"
+		data-sap-ui-theme="sap_horizon"
+		data-sap-ui-resourceroots='{
+			"ui5.warehouse": "."
+		}'
+		data-sap-ui-compatVersion="edge"
+		data-sap-ui-async="true"
+		data-sap-ui-preload=""
+		data-sap-ui-libs="sap.m">
+	</script>
+	<script>
+		sap.ui.getCore().attachInit(function() {
+			sap.ui.require([
+				"sap/ui/core/ComponentContainer",
+				"ui5/warehouse/Component"
+			], function(ComponentContainer, Component) {
+				var oComponent = new Component();
+				var oContainer = new ComponentContainer({
+					component: oComponent,
+					height: "100%"
+				});
+				oContainer.placeAt("content");
+			});
+		});
+	</script>
+</head>
+<body class="sapUiBody sapUiSizeCompact" id="content">
+</body>
+</html>

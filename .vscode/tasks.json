@@ -1,0 +1,364 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "pnpm: install -r",
+			"type": "shell",
+			"command": "pnpm",
+			"args": ["install", "-r"],
+			"group": "build",
+			"problemMatcher": []
+		},
+		{
+			"label": "pnpm: server start",
+			"type": "shell",
+			"command": "pnpm",
+			"args": ["--filter", "server", "start"],
+			"isBackground": false,
+			"group": "build",
+			"problemMatcher": []
+		},
+		{
+			"label": "pnpm: frontend dev",
+			"type": "shell",
+			"command": "pnpm",
+			"args": ["--filter", "frontend", "dev"],
+			"isBackground": true,
+			"group": "build",
+			"problemMatcher": []
+		},
+		{
+			"label": "pnpm: frontend build",
+			"type": "shell",
+			"command": "pnpm",
+			"args": ["--filter", "frontend", "build"],
+			"group": "build",
+			"problemMatcher": []
+		},
+		{
+			"label": "pnpm: dev (server+frontend)",
+			"type": "shell",
+			"command": "echo",
+			"args": ["Starting server then frontend..."],
+			"dependsOn": ["pnpm: server start", "pnpm: frontend dev"]
+		},
+		{
+			"label": "start-backend",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"c:\\Users\\Public\\mydata\\warehouse_visualization\\threejs_warehouse\\3ddigitaltwin\\start-backend.cmd"
+			],
+			"problemMatcher": [
+				"$eslint-stylish"
+			],
+			"group": "build"
+		},
+		{
+			"label": "build-and-start-app",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\start-all.ps1",
+				"-Tail"
+			]
+		},
+		{
+			"label": "Build frontend",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-Command",
+				"Set-Location -LiteralPath 'C:\\Users\\Public\\mydata\\warehouse_visualization\\threejs_warehouse\\3ddigitaltwin\\frontend'; if (Test-Path node_modules) { Write-Host 'node_modules exists' } else { npm ci }; npm run build"
+			]
+		},
+		{
+			"label": "build-frontend",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"--prefix",
+				"frontend",
+				"run",
+				"build"
+			],
+			"problemMatcher": [
+				"$eslint-stylish"
+			],
+			"group": "build"
+		},
+		{
+			"label": "start-backend (npm)",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"--prefix",
+				"server",
+				"run",
+				"start"
+			],
+			"isBackground": true,
+			"group": "build"
+		},
+		{
+			"label": "restart-all",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\restart-all.ps1"
+			],
+			"problemMatcher": [
+				"$eslint-stylish"
+			],
+			"group": "build"
+		},
+		{
+			"label": "restart-all (full)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\restart-all.ps1"
+			],
+			"group": "build"
+		},
+		{
+			"label": "restart-all (verify flows)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\restart-all.ps1",
+				"-NoBrowser"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "restart-all (foreground)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\restart-all.ps1"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "restart-all (no browser/skip)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\restart-all.ps1",
+				"-SkipFrontendBuild",
+				"-SkipInstall",
+				"-NoBrowser"
+			],
+			"group": "build"
+		},
+		{
+			"label": "start-all (foreground, tail)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\start-all.ps1",
+				"-Tail"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "run test-flows",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\test-flows.ps1"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "restart-all (foreground launch)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\restart-all.ps1"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "restart-all (foreground, troubleshoot recv->door)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\restart-all.ps1"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "stop-all (force)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\stop-all.ps1",
+				"-Force"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "start-all (foreground, tail)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\start-all.ps1",
+				"-Tail"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "restart-all (foreground after patch)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\restart-all.ps1"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "stop-all (force now)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\stop-all.ps1",
+				"-Force"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "start-all (fast, no browser)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\start-all.ps1",
+				"-SkipFrontendBuild",
+				"-SkipInstall",
+				"-NoBrowser"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "stop-all (ensure clean)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\stop-all.ps1",
+				"-Force"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "start-all (fast clean)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\start-all.ps1",
+				"-SkipFrontendBuild",
+				"-SkipInstall",
+				"-NoBrowser"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "run test-flows (receiving)",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				".\\test-flows.ps1"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		}
+	]
+}

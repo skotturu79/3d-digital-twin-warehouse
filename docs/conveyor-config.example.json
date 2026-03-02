@@ -1,0 +1,34 @@
+{
+  "nodes": [
+    { "id": "R1-IN", "x": -40, "y": -20, "z": 0.5, "type": "infeed" },
+    { "id": "R2-IN", "x": -20, "y": -20, "z": 0.5, "type": "infeed" },
+    { "id": "R3-IN", "x": 0,   "y": -20, "z": 0.5, "type": "infeed" },
+    { "id": "R4-IN", "x": 20,  "y": -20, "z": 0.5, "type": "infeed" },
+    { "id": "MT-A",   "x": 0,   "y": 0,   "z": 0.5 },
+    { "id": "DIV-1",  "x": 70,  "y": 0,   "z": 0.5, "type": "diverter" },
+    { "id": "P-IB1",  "x": 78,  "y": 6,   "z": 0.5, "type": "buffer-entry" },
+    { "id": "P-IB2",  "x": 82,  "y": 6,   "z": 0.5, "type": "buffer-entry" },
+    { "id": "P-IB3",  "x": 86,  "y": 6,   "z": 0.5, "type": "buffer-entry" },
+    { "id": "P-IB4",  "x": 90,  "y": 6,   "z": 0.5, "type": "buffer-entry" }
+  ],
+  "segments": [
+    { "id": "S-R1-A", "from": "R1-IN", "to": "MT-A",  "type": "belt", "speed": 0.6, "zones": 3 },
+    { "id": "S-R2-A", "from": "R2-IN", "to": "MT-A",  "type": "zpa",  "speed": 0.6, "zones": 6 },
+    { "id": "S-R3-A", "from": "R3-IN", "to": "MT-A",  "type": "zpa",  "speed": 0.6, "zones": 6 },
+    { "id": "S-R4-A", "from": "R4-IN", "to": "MT-A",  "type": "zpa",  "speed": 0.6, "zones": 6 },
+    { "id": "S-MT-1", "from": "MT-A",  "to": "DIV-1", "type": "zpa",  "speed": 0.6, "zones": 20 },
+    { "id": "S-P1-1", "from": "DIV-1", "to": "P-IB1", "type": "zpa",  "speed": 0.6, "zones": 3 },
+    { "id": "S-P2-1", "from": "DIV-1", "to": "P-IB2", "type": "zpa",  "speed": 0.6, "zones": 3 },
+    { "id": "S-P3-1", "from": "DIV-1", "to": "P-IB3", "type": "zpa",  "speed": 0.6, "zones": 3 },
+    { "id": "S-P4-1", "from": "DIV-1", "to": "P-IB4", "type": "zpa",  "speed": 0.6, "zones": 3 }
+  ],
+  "lanes": [
+    { "id": "P-IB-1", "segments": ["S-P1-1"], "capacityZones": 3 },
+    { "id": "P-IB-2", "segments": ["S-P2-1"], "capacityZones": 3 },
+    { "id": "P-IB-3", "segments": ["S-P3-1"], "capacityZones": 3 },
+    { "id": "P-IB-4", "segments": ["S-P4-1"], "capacityZones": 3 }
+  ],
+  "diverters": [
+    { "id": "DIV-1", "routes": ["P-IB-1", "P-IB-2", "P-IB-3", "P-IB-4"], "mode": "round-robin" }
+  ]
+}

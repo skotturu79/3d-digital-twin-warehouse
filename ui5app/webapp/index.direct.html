@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Warehouse UI5 App - Direct View</title>
+	<style>
+		html, body, body > div, #content {
+			height: 100%;
+		}
+	</style>
+	<script
+		id="sap-ui-bootstrap"
+		src="/resources/sap-ui-core.js"
+		data-sap-ui-theme="sap_horizon"
+		data-sap-ui-compatVersion="edge"
+		data-sap-ui-async="true"
+		data-sap-ui-preload=""
+		data-sap-ui-libs="sap.m">
+	</script>
+	<script>
+		sap.ui.getCore().attachInit(function() {
+			sap.ui.require([
+				"sap/ui/core/mvc/XMLView",
+				"sap/ui/model/json/JSONModel"
+			], function(XMLView, JSONModel) {
+				// Create model
+				var oModel = new JSONModel({
+					status: "Connected",
+					forklifts: [
+						{id: "FL-001", status: "idle", x: 40, y: -100, batteryLevel: 92},
+						{id: "FL-002", status: "idle", x: 60, y: 0, batteryLevel: 95}
+					]
+				});
+				
+				// Create view directly
+				XMLView.create({
+					definition: `<mvc:View
+						controllerName="ui5.warehouse.controller.App"
+						xmlns:mvc="sap.ui.core.mvc"
+						xmlns="sap.m">
+						<App>
+							<Page title="Warehouse Digital Twin - Direct">
+								<content>
+									<MessageStrip text="Direct View Test - No Component" type="Success" class="sapUiMediumMargin"/>
+									<Panel headerText="Test Panel" class="sapUiMediumMargin">
+										<content>
+											<Button text="Test Button" type="Emphasized"/>
+											<Text text="This is a direct view test without Component architecture"/>
+										</content>
+									</Panel>
+								</content>
+							</Page>
+						</App>
+					</mvc:View>`
+				}).then(function(oView) {
+					oView.setModel(oModel);
+					oView.placeAt("content");
+				});
+			});
+		});
+	</script>
+</head>
+<body class="sapUiBody sapUiSizeCompact" id="content">
+</body>
+</html>

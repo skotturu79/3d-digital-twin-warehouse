@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json.schemastore.org/tasks.json",
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "DTWIN: Check GPU",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile","-ExecutionPolicy","Bypass","-File","${workspaceFolder}/DTWIN/scripts/check-gpu.ps1"],
+      "group": "build"
+    },
+    {
+      "label": "DTWIN: Install Isaac Sim (open page)",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile","-ExecutionPolicy","Bypass","-File","${workspaceFolder}/DTWIN/scripts/install-isaacsim.ps1"],
+      "group": "build"
+    },
+    {
+      "label": "DTWIN: Launch Isaac Sim",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile","-ExecutionPolicy","Bypass","-File","${workspaceFolder}/DTWIN/scripts/launch-isaacsim.ps1"],
+      "group": "build"
+    }
+  ]
+}

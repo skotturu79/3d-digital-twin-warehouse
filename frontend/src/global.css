@@ -1,0 +1,11 @@
+html, body, #root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: #1a1a1a;
+  color: #fff;
+}
+.app { display: flex; height: 100vh; }
+.sidebar { width: 300px; }
+.canvas-wrap { flex: 1; position: relative; }

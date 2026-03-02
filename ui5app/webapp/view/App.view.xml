@@ -1,0 +1,229 @@
+<mvc:View
+  controllerName="ui5.warehouse.controller.App"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:l="sap.ui.layout"
+  xmlns:f="sap.ui.layout.form"
+  xmlns:core="sap.ui.core">
+  <App>
+    <Page title="Warehouse Digital Twin — Control Panel" showHeader="true">
+      <customHeader>
+        <Bar>
+          <contentLeft>
+            <Title text="Digital Twin Warehouse" level="H4"/>
+          </contentLeft>
+          <contentMiddle>
+            <ObjectStatus text="{/status}" state="{= ${/socketConnected} ? 'Success' : 'Warning'}" icon="{= ${/socketConnected} ? 'sap-icon://connected' : 'sap-icon://disconnected'}"/>
+          </contentMiddle>
+          <contentRight>
+            <ObjectStatus text="PID {/server/pid} : {/server/port}" state="Information"/>
+          </contentRight>
+        </Bar>
+      </customHeader>
+
+      <content>
+        <!-- ============  STATUS STRIP  ============ -->
+        <MessageStrip text="{/statusMessage}" type="{/statusType}" showIcon="true" class="sapUiSmallMarginBeginEnd sapUiSmallMarginTop"/>
+
+        <!-- ============  FORKLIFT SELECTION  ============ -->
+        <Panel headerText="🚜 Forklift" expandable="true" expanded="true" class="sapUiSmallMarginBeginEnd sapUiSmallMarginTop">
+          <content>
+            <HBox alignItems="Center" class="sapUiSmallMarginBottom">
+              <Select id="forkliftSelect" selectedKey="{/selectedForkliftId}" change="onForkliftChange" width="100%"
+                items="{/forklifts}">
+                <core:Item key="{id}" text="{id} — {status}"/>
+              </Select>
+            </HBox>
+            <ObjectStatus text="Status: {/selectedForkliftStatus}" state="{= ${/selectedForkliftStatus} === 'idle' ? 'Success' : ${/selectedForkliftStatus} === 'moving' ? 'Warning' : 'Information'}"/>
+            <ObjectStatus text="Target: {/selectedForkliftTarget}" visible="{= !!${/selectedForkliftTarget}}"/>
+          </content>
+        </Panel>
+
+        <!-- ============  FLOW ACTION  ============ -->
+        <Panel headerText="▶ Action — Flow Assignment" expandable="true" expanded="true" class="sapUiSmallMarginBeginEnd sapUiSmallMarginTop">
+          <content>
+            <l:VerticalLayout width="100%">
+              <Label text="Flow Type" labelFor="flowSelect"/>
+              <Select id="flowSelect" selectedKey="{/flowType}" change="onFlowTypeChange" width="100%">
+                <core:ListItem key="recvToStorage"    text="Receiving → Storage"    additionalText="Receiving"/>
+                <core:ListItem key="recvToRack"       text="Receiving → Rack"       additionalText="Receiving"/>
+                <core:ListItem key="recvToFloor"      text="Receiving → Floor"      additionalText="Receiving"/>
+                <core:ListItem key="recvToHanel"      text="Receiving → Hanel"      additionalText="Receiving"/>
+                <core:ListItem key="recvToStaging"    text="Receiving → Staging"    additionalText="Receiving"/>
+                <core:ListItem key="recvToProduction" text="Receiving → Production" additionalText="Receiving"/>
+                <core:ListItem key="recvToDoor"       text="Receiving → Door"       additionalText="Receiving"/>
+                <core:ListItem key="doorToStorage"    text="Door → Storage"    additionalText="Door"/>
+                <core:ListItem key="doorToRack"       text="Door → Rack"       additionalText="Door"/>
+                <core:ListItem key="doorToFloor"      text="Door → Floor"      additionalText="Door"/>
+                <core:ListItem key="doorToHanel"      text="Door → Hanel"      additionalText="Door"/>
+                <core:ListItem key="doorToProduction" text="Door → Production" additionalText="Door"/>
+                <core:ListItem key="doorToStaging"    text="Door → Staging"    additionalText="Door"/>
+                <core:ListItem key="doorToRecv"       text="Door → Receiving"  additionalText="Door"/>
+                <core:ListItem key="storageToDoor"    text="Storage → Door"       additionalText="Storage"/>
+                <core:ListItem key="storageToHanel"   text="Storage → Hanel"      additionalText="Storage"/>
+                <core:ListItem key="storageToProd"    text="Storage → Production" additionalText="Storage"/>
+                <core:ListItem key="storageToStaging" text="Storage → Staging"    additionalText="Storage"/>
+                <core:ListItem key="storageToRecv"    text="Storage → Receiving"  additionalText="Storage"/>
+                <core:ListItem key="hanelToDoor"      text="Hanel → Door"       additionalText="Hanel"/>
+                <core:ListItem key="hanelToStorage"   text="Hanel → Storage"    additionalText="Hanel"/>
+                <core:ListItem key="hanelToProd"      text="Hanel → Production" additionalText="Hanel"/>
+                <core:ListItem key="hanelToStaging"   text="Hanel → Staging"    additionalText="Hanel"/>
+                <core:ListItem key="hanelToRecv"      text="Hanel → Receiving"  additionalText="Hanel"/>
+                <core:ListItem key="prodToDoor"       text="Production → Door"       additionalText="Production"/>
+                <core:ListItem key="prodToStorage"    text="Production → Storage"    additionalText="Production"/>
+                <core:ListItem key="prodToHanel"      text="Production → Hanel"      additionalText="Production"/>
+                <core:ListItem key="prodToStaging"    text="Production → Staging"    additionalText="Production"/>
+                <core:ListItem key="prodToRecv"       text="Production → Receiving"  additionalText="Production"/>
+                <core:ListItem key="stagingToDoor"    text="Staging → Door"       additionalText="Staging"/>
+                <core:ListItem key="stagingToStorage" text="Staging → Storage"    additionalText="Staging"/>
+                <core:ListItem key="stagingToHanel"   text="Staging → Hanel"      additionalText="Staging"/>
+                <core:ListItem key="stagingToProd"    text="Staging → Production" additionalText="Staging"/>
+                <core:ListItem key="stagingToRecv"    text="Staging → Receiving"  additionalText="Staging"/>
+                <core:ListItem key="binToBin"         text="Bin → Bin (any)"      additionalText="Custom"/>
+              </Select>
+
+              <Label text="Source ({/sourceCount})" labelFor="sourceSelect" class="sapUiSmallMarginTop"/>
+              <Select id="sourceSelect" selectedKey="{/selectedSourceBinId}" change="onSourceChange" width="100%"
+                items="{/sourceBins}">
+                <core:Item key="{id}" text="{id}"/>
+              </Select>
+
+              <Label text="Destination ({/destCount})" labelFor="destSelect" class="sapUiSmallMarginTop"/>
+              <Select id="destSelect" selectedKey="{/selectedDestBinId}" change="onDestChange" width="100%"
+                items="{/destBins}">
+                <core:Item key="{id}" text="{id}"/>
+              </Select>
+
+              <HBox class="sapUiSmallMarginTop">
+                <Button text="Go" press="onExecuteFlow" type="Emphasized" icon="sap-icon://begin" enabled="{= !${/sending}}"/>
+                <Button text="Stop" press="onCancelTrip" type="Reject" icon="sap-icon://stop" enabled="{= !!${/selectedForkliftId}}" class="sapUiSmallMarginBegin"/>
+              </HBox>
+            </l:VerticalLayout>
+          </content>
+        </Panel>
+
+        <!-- ============  STATUS & OPTIONS  ============ -->
+        <Panel headerText="📊 Status &amp; Options" expandable="true" expanded="true" class="sapUiSmallMarginBeginEnd sapUiSmallMarginTop">
+          <content>
+            <l:VerticalLayout width="100%">
+              <HBox alignItems="Center">
+                <core:Icon src="{= ${/socketConnected} ? 'sap-icon://status-positive' : 'sap-icon://status-negative'}" color="{= ${/socketConnected} ? '#2b7c2b' : '#bb0000'}" class="sapUiSmallMarginEnd"/>
+                <Text text="{/status}"/>
+              </HBox>
+              <HBox class="sapUiSmallMarginTop">
+                <ObjectNumber number="{/binCount}" unit="Bins" state="Information"/>
+                <ObjectNumber number="{/forkliftCount}" unit="Forklifts" state="Information" class="sapUiSmallMarginBegin"/>
+              </HBox>
+
+              <Switch state="{/followSelected}" change="onFollowToggle" customTextOn="Follow" customTextOff="Free" class="sapUiSmallMarginTop"/>
+
+              <HBox wrap="Wrap" class="sapUiSmallMarginTop">
+                <Button text="Refresh" press="onRefresh" icon="sap-icon://refresh" type="Transparent"/>
+                <Button text="Re-sync" press="onResync" icon="sap-icon://synchronize" type="Transparent"/>
+                <Button text="Demo Trip" press="onDemoTrip" icon="sap-icon://play" type="Transparent"/>
+                <Button text="{= ${/busySimActive} ? 'Stop Sim' : 'Simulate Busy'}" press="onToggleBusySim" icon="sap-icon://activity-2" type="{= ${/busySimActive} ? 'Reject' : 'Transparent'}"/>
+                <Button text="Reconnect" press="onReconnect" icon="sap-icon://connected" type="Transparent"/>
+                <Button text="Normalize (2)" press="onNormalize" icon="sap-icon://reset" type="Transparent"/>
+                <Button text="Open 3D" press="onOpen3DScene" icon="sap-icon://monitor-payments" type="Transparent"/>
+              </HBox>
+            </l:VerticalLayout>
+          </content>
+        </Panel>
+
+        <!-- ============  ZOOM TO AREA  ============ -->
+        <Panel headerText="🔍 Zoom To Area (3D Scene)" expandable="true" expanded="false" class="sapUiSmallMarginBeginEnd sapUiSmallMarginTop">
+          <content>
+            <HBox wrap="Wrap">
+              <Button text="🏠 Overview"   press="onZoomTo" type="Transparent">
+                <customData><core:CustomData key="area" value="overview"/></customData>
+              </Button>
+              <Button text="⚙️ Production" press="onZoomTo" type="Transparent">
+                <customData><core:CustomData key="area" value="production"/></customData>
+              </Button>
+              <Button text="🤖 Assembly"   press="onZoomTo" type="Transparent">
+                <customData><core:CustomData key="area" value="assembly"/></customData>
+              </Button>
+              <Button text="📦 Racks"      press="onZoomTo" type="Transparent">
+                <customData><core:CustomData key="area" value="racks"/></customData>
+              </Button>
+              <Button text="🏭 Hanel"      press="onZoomTo" type="Transparent">
+                <customData><core:CustomData key="area" value="hanel"/></customData>
+              </Button>
+              <Button text="🛬 Receiving"  press="onZoomTo" type="Transparent">
+                <customData><core:CustomData key="area" value="receiving"/></customData>
+              </Button>
+              <Button text="🛫 Outbound"   press="onZoomTo" type="Transparent">
+                <customData><core:CustomData key="area" value="outbound"/></customData>
+              </Button>
+              <Button text="🗄️ Storage"    press="onZoomTo" type="Transparent">
+                <customData><core:CustomData key="area" value="storage"/></customData>
+              </Button>
+              <Button text="🛒 Carts"      press="onZoomTo" type="Transparent">
+                <customData><core:CustomData key="area" value="pushcarts"/></customData>
+              </Button>
+              <Button text="🚗 Golf Carts" press="onZoomTo" type="Transparent">
+                <customData><core:CustomData key="area" value="golfcarts"/></customData>
+              </Button>
+            </HBox>
+          </content>
+        </Panel>
+
+        <!-- ============  FORKLIFT LIST  ============ -->
+        <Panel headerText="📋 All Forklifts" expandable="true" expanded="false" class="sapUiSmallMarginBeginEnd sapUiSmallMarginTop">
+          <content>
+            <List items="{/forklifts}">
+              <ObjectListItem title="{id}" number="{status}" numberState="{= ${status} === 'idle' ? 'Success' : ${status} === 'moving' ? 'Warning' : 'Information'}"
+                press="onForkliftListPress">
+                <attributes>
+                  <ObjectAttribute text="Position: ({x}, {y}, {z})"/>
+                  <ObjectAttribute text="Battery: {batteryLevel}%"/>
+                </attributes>
+              </ObjectListItem>
+            </List>
+          </content>
+        </Panel>
+
+        <!-- ============  BIN DETAILS (selected)  ============ -->
+        <Panel headerText="📦 Selected Bin" expandable="true" expanded="false" class="sapUiSmallMarginBeginEnd sapUiSmallMarginTop">
+          <content>
+            <l:VerticalLayout visible="{= !!${/selectedBinId}}">
+              <ObjectStatus text="ID: {/selectedBinId}" state="Information"/>
+              <ObjectStatus text="Status: {/selectedBinStatus}"/>
+              <ObjectStatus text="Aisle: {/selectedBinAisle}  Pos: {/selectedBinPosition}"/>
+              <ObjectStatus text="Coords: ({/selectedBinX}, {/selectedBinY}, {/selectedBinZ})"/>
+            </l:VerticalLayout>
+            <Text text="No bin selected" visible="{= !${/selectedBinId}}" class="sapUiSmallMargin"/>
+          </content>
+        </Panel>
+
+        <!-- ============  CONVEYOR CONTROLS  ============ -->
+        <Panel headerText="🔄 Conveyor" expandable="true" expanded="false" class="sapUiSmallMarginBeginEnd sapUiSmallMarginTop">
+          <content>
+            <HBox>
+              <Button text="Reload Config" press="onConveyorReload" icon="sap-icon://refresh" type="Transparent"/>
+              <Button text="View State" press="onConveyorState" icon="sap-icon://inspection" type="Transparent"/>
+              <Button text="Metrics" press="onConveyorMetrics" icon="sap-icon://performance" type="Transparent"/>
+            </HBox>
+            <TextArea id="conveyorOutput" value="{/conveyorOutput}" rows="4" width="100%" editable="false" growing="true" class="sapUiSmallMarginTop"/>
+          </content>
+        </Panel>
+
+        <!-- ============  DEBUG  ============ -->
+        <Panel headerText="🐛 Debug" expandable="true" expanded="false" class="sapUiSmallMarginBeginEnd sapUiSmallMarginTop">
+          <content>
+            <HBox wrap="Wrap">
+              <Button text="Summary" press="onDebugSummary" type="Transparent"/>
+              <Button text="Routes" press="onDebugRoutes" type="Transparent"/>
+              <Button text="Logs" press="onDebugLogs" type="Transparent"/>
+              <Button text="Socket" press="onDebugSocket" type="Transparent"/>
+              <Button text="Prod Bins" press="onDebugProdBins" type="Transparent"/>
+              <Button text="Forklifts" press="onDebugForklifts" type="Transparent"/>
+              <Button text="Zones" press="onLoadZones" type="Transparent"/>
+            </HBox>
+            <TextArea id="debugOutput" value="{/debugOutput}" rows="6" width="100%" editable="false" growing="true" class="sapUiSmallMarginTop"/>
+          </content>
+        </Panel>
+      </content>
+    </Page>
+  </App>
+</mvc:View>

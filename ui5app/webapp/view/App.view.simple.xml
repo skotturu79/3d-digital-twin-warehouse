@@ -1,0 +1,32 @@
+<mvc:View
+  controllerName="ui5.warehouse.controller.App"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m">
+  <App>
+    <Page title="Warehouse Digital Twin - Simple">
+      <content>
+        <!-- Status Bar -->
+        <MessageStrip text="Server Status: Connected" type="Success" showIcon="true" class="sapUiMediumMargin"/>
+
+        <!-- Simple Forklift List -->
+        <Panel headerText="Forklifts" expandable="true" expanded="true" class="sapUiMediumMargin">
+          <content>
+            <List items="{/forklifts}">
+              <StandardListItem title="{id}" description="Status: {status} | Position: ({x}, {y}) | Battery: {batteryLevel}%" press="onForkliftChange"/>
+            </List>
+          </content>
+        </Panel>
+
+        <!-- Simple Controls -->
+        <Panel headerText="Controls" expandable="true" expanded="true" class="sapUiMediumMargin">
+          <content>
+            <VBox class="sapUiMediumMargin">
+              <Button text="Refresh Data" press="onRefresh" type="Emphasized" icon="sap-icon://refresh"/>
+              <Button text="Open 3D Scene" press="onOpen3DScene" icon="sap-icon://monitor-payments"/>
+            </VBox>
+          </content>
+        </Panel>
+      </content>
+    </Page>
+  </App>
+</mvc:View>
